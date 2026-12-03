@@ -1,12 +1,12 @@
-"""Форма добавления и редактирования рецепта."""
+"""Форма добавления и редактирования рецепта (вёрстка в recipe_form.ui)."""
 import sqlite3
 
-from PyQt6.QtWidgets import (QComboBox, QDialog, QFileDialog, QFormLayout, QHBoxLayout, QLabel,
-                             QLineEdit, QMessageBox, QSpinBox, QTableWidgetItem, QTextEdit,
-                             QVBoxLayout)
+from PyQt6 import uic
+from PyQt6.QtWidgets import QComboBox, QDialog, QFileDialog, QMessageBox, QTableWidgetItem
 
 from db import RecipeError, validate_recipe
-from ui.common import button, make_table, selected_row, show_photo
+from paths import ui_path
+from ui.common import bind, selected_row, show_photo, stretch_column
 
 UNITS = ["", "г", "кг", "мл", "л", "шт", "ч. л.", "ст. л.", "по вкусу"]
 
@@ -16,71 +16,28 @@ class RecipeForm(QDialog):
 
     def __init__(self, db, parent=None, recipe_id=None):
         super().__init__(parent)
+        uic.loadUi(ui_path("recipe_form.ui"), self)
         self.db = db
         self.recipe_id = recipe_id
-        self.photo_path = None   # относительный путь уже сохранённого фото
+        self.photo_path = None     # относительный путь уже сохранённого фото
         self.new_photo_src = None  # выбранный, но ещё не скопированный файл
         self.setWindowTitle("Изменить рецепт" if recipe_id else "Новый рецепт")
-        self.resize(620, 700)
-        self._build()
-        if recipe_id:
-            self._load(recipe_id)
-
-    def _build(self):
-        self.title_edit = QLineEdit()
-        self.category = QComboBox()
         for cid, name in self.db.list_categories():
             self.category.addItem(name, cid)
-        self.time_spin = QSpinBox()
-        self.time_spin.setRange(0, 1440)
-        self.time_spin.setSuffix(" мин")
-        self.servings_spin = QSpinBox()
-        self.servings_spin.setRange(1, 100)
-        self.photo_label = QLabel()
+        stretch_column(self.table, 0)
         show_photo(self.photo_label, None, 160, 120)
-        self.table = make_table(["Продукт", "Количество", "Единица"], 0, editable=True)
-        self.steps = QTextEdit()
-
-        form = QFormLayout()
-        form.addRow("Название:", self.title_edit)
-        form.addRow("Категория:", self.category)
-        form.addRow("Время:", self.time_spin)
-        form.addRow("Порции:", self.servings_spin)
-
-        photo_buttons = QVBoxLayout()
-        photo_buttons.addWidget(button("Выбрать фото...", self.choose_photo))
-        photo_buttons.addWidget(button("Убрать фото", self.remove_photo))
-        photo_buttons.addStretch()
-        photo_row = QHBoxLayout()
-        photo_row.addWidget(self.photo_label)
-        photo_row.addLayout(photo_buttons)
-        photo_row.addStretch()
-
-        row_buttons = QHBoxLayout()
-        row_buttons.addWidget(button("Добавить ингредиент", self.add_row))
-        row_buttons.addWidget(button("Удалить строку", self.remove_row))
-        row_buttons.addStretch()
-
-        bottom = QHBoxLayout()
-        bottom.addStretch()
-        bottom.addWidget(button("Сохранить", self.save))
-        bottom.addWidget(button("Отмена", self.reject))
-
-        layout = QVBoxLayout(self)
-        layout.addLayout(form)
-        layout.addLayout(photo_row)
-        layout.addWidget(QLabel("Ингредиенты:"))
-        layout.addWidget(self.table)
-        layout.addLayout(row_buttons)
-        layout.addWidget(QLabel("Шаги приготовления:"))
-        layout.addWidget(self.steps)
-        layout.addLayout(bottom)
+        for button, slot in ((self.btn_choose_photo, self.choose_photo),
+                             (self.btn_remove_photo, self.remove_photo),
+                             (self.btn_add_row, self.add_row), (self.btn_remove_row, self.remove_row),
+                             (self.btn_save, self.save), (self.btn_cancel, self.reject)):
+            bind(button, slot)
+        if recipe_id:
+            self._load(recipe_id)
 
     def _load(self, recipe_id):
         r = self.db.get_recipe(recipe_id)
         self.title_edit.setText(r["title"])
-        index = self.category.findData(r["category_id"])
-        self.category.setCurrentIndex(max(index, 0))
+        self.category.setCurrentIndex(max(self.category.findData(r["category_id"]), 0))
         self.time_spin.setValue(r["cook_time"])
         self.servings_spin.setValue(r["servings"])
         self.steps.setPlainText(r["steps"])
