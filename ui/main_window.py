@@ -1,12 +1,13 @@
-"""Главное окно: таблица рецептов, поиск, фильтры, меню."""
+"""Главное окно: таблица рецептов, поиск, фильтры, меню (вёрстка в main_window.ui)."""
 import sqlite3
 
+from PyQt6 import uic
 from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtGui import QAction, QKeySequence, QShortcut
-from PyQt6.QtWidgets import (QComboBox, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox,
-                             QSlider, QTableWidgetItem, QVBoxLayout, QWidget)
+from PyQt6.QtGui import QKeySequence, QShortcut
+from PyQt6.QtWidgets import QMainWindow, QMessageBox, QTableWidgetItem
 
-from ui.common import button, make_table, selected_row
+from paths import ui_path
+from ui.common import bind, selected_row, stretch_column
 from ui.finder_window import FinderWindow
 from ui.recipe_card import RecipeCard
 from ui.recipe_form import RecipeForm
@@ -16,80 +17,34 @@ from ui.shopping_window import ShoppingWindow
 class MainWindow(QMainWindow):
     def __init__(self, db):
         super().__init__()
+        uic.loadUi(ui_path("main_window.ui"), self)
         self.db = db
-        self.setWindowTitle("Мой рецептник")
-        self.resize(820, 560)
-        self._build()
-        self._build_menu()
+        self._setup()
         self.refresh()
         if db.count_recipes() == 0:
             QTimer.singleShot(0, self.offer_samples)  # F23
 
-    def _build(self):
-        self.search = QLineEdit()
-        self.search.setPlaceholderText("Поиск по названию (Ctrl+F)")
-        self.search.textChanged.connect(self.refresh)
-        self.category = QComboBox()
+    def _setup(self):
         self.category.addItem("Все категории", None)
         for cid, name in self.db.list_categories():
             self.category.addItem(name, cid)
+        stretch_column(self.table, 0)
+
+        self.search.textChanged.connect(self.refresh)
         self.category.currentIndexChanged.connect(self.refresh)
-        self.slider = QSlider(Qt.Orientation.Horizontal)
-        self.slider.setRange(0, 24)  # шаг 10 минут: значение * 10 = 0..240
-        self.slider.valueChanged.connect(self.refresh)
-        self.time_label = QLabel()
-        self.time_label.setMinimumWidth(110)
-
-        filters = QHBoxLayout()
-        filters.addWidget(self.search, 2)
-        filters.addWidget(self.category, 1)
-        filters.addWidget(self.slider, 1)
-        filters.addWidget(self.time_label)
-
-        self.table = make_table(["Название", "Категория", "Время", "Порции"], 0)
+        self.slider.valueChanged.connect(self.refresh)  # значение * 10 = минуты (0..240)
         self.table.itemSelectionChanged.connect(self.update_buttons)
         self.table.cellDoubleClicked.connect(lambda *_: self.open_recipe())
 
-        self.btn_open = button("Открыть", self.open_recipe)
-        self.btn_edit = button("Изменить", self.edit_recipe)
-        self.btn_delete = button("Удалить", self.delete_recipe)
-        buttons = QHBoxLayout()
-        buttons.addWidget(button("Добавить", self.add_recipe))
-        buttons.addWidget(self.btn_open)
-        buttons.addWidget(self.btn_edit)
-        buttons.addWidget(self.btn_delete)
-        buttons.addStretch()
-        buttons.addWidget(button("Что приготовить?", self.open_finder))
-        buttons.addWidget(button("Список покупок", self.open_shopping))
-
-        central = QWidget()
-        layout = QVBoxLayout(central)
-        layout.addLayout(filters)
-        layout.addWidget(self.table)
-        layout.addLayout(buttons)
-        self.setCentralWidget(central)
-
+        for button, slot in ((self.btn_add, self.add_recipe), (self.btn_open, self.open_recipe),
+                             (self.btn_edit, self.edit_recipe), (self.btn_delete, self.delete_recipe),
+                             (self.btn_finder, self.open_finder), (self.btn_shopping, self.open_shopping),
+                             (self.action_add, self.add_recipe), (self.action_edit, self.edit_recipe),
+                             (self.action_delete, self.delete_recipe), (self.action_exit, self.close),
+                             (self.action_shopping, self.open_shopping),
+                             (self.action_finder, self.open_finder), (self.action_about, self.about)):
+            bind(button, slot)
         QShortcut(QKeySequence("Ctrl+F"), self).activated.connect(self.focus_search)
-
-    def _build_menu(self):
-        def action(text, slot, shortcut=None):
-            a = QAction(text, self)
-            a.triggered.connect(lambda _checked=False: slot())
-            if shortcut:
-                a.setShortcut(QKeySequence(shortcut))
-            return a
-
-        recipe_menu = self.menuBar().addMenu("Рецепт")
-        recipe_menu.addAction(action("Добавить", self.add_recipe, "Ctrl+N"))
-        recipe_menu.addAction(action("Изменить", self.edit_recipe))
-        recipe_menu.addAction(action("Удалить", self.delete_recipe))
-        recipe_menu.addSeparator()
-        recipe_menu.addAction(action("Выход", self.close))
-        shop_menu = self.menuBar().addMenu("Покупки")
-        shop_menu.addAction(action("Список покупок", self.open_shopping))
-        shop_menu.addAction(action("Что приготовить?", self.open_finder))
-        help_menu = self.menuBar().addMenu("Справка")
-        help_menu.addAction(action("О программе", self.about))
 
     # ---------- данные ----------
     def refresh(self):
