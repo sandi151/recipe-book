@@ -1,85 +1,50 @@
-"""Карточка рецепта: фото, ингредиенты, шаги и таймер."""
+"""Карточка рецепта: фото, ингредиенты, шаги и таймер (вёрстка в recipe_card.ui)."""
 import html
 import sqlite3
 
+from PyQt6 import uic
 from PyQt6.QtCore import QTimer
-from PyQt6.QtWidgets import (QDialog, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLCDNumber,
-                             QMessageBox, QSpinBox, QTableWidgetItem, QTabWidget, QTextBrowser,
-                             QVBoxLayout)
+from PyQt6.QtWidgets import QDialog, QMessageBox, QTableWidgetItem
 
 from db import RecipeError, format_amount
-from ui.common import button, make_table, show_photo
+from paths import ui_path
+from ui.common import bind, show_photo, stretch_column
 
 
 class RecipeCard(QDialog):
     def __init__(self, db, recipe_id, parent=None):
         super().__init__(parent)
+        uic.loadUi(ui_path("recipe_card.ui"), self)
         self.db = db
         self.recipe_id = recipe_id
         self.recipe = db.get_recipe(recipe_id)
         self.remaining = 0
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.tick)
-        self.setWindowTitle(self.recipe["title"])
-        self.resize(640, 640)
-        self._build()
-
-    def _build(self):
-        r = self.recipe
-        title = QLabel(f"<h2>{html.escape(r['title'])}</h2>")
-        info = QLabel(f"Категория: {r['category'] or '—'}   |   Время: {r['cook_time']} мин   |   "
-                      f"Порции: {r['servings']}")
-        photo = QLabel()
-        show_photo(photo, self.db.photo_abs(r["photo_path"]), 220, 160)
-
-        head = QHBoxLayout()
-        head_text = QVBoxLayout()
-        head_text.addWidget(title)
-        head_text.addWidget(info)
-        head_text.addStretch()
-        head.addLayout(head_text, 1)
-        head.addWidget(photo)
-
-        ingredients = make_table(["Продукт", "Количество"], 0)
-        ingredients.setRowCount(len(r["ingredients"]))
-        for i, ing in enumerate(r["ingredients"]):
-            ingredients.setItem(i, 0, QTableWidgetItem(ing["name"]))
-            ingredients.setItem(i, 1, QTableWidgetItem(format_amount(ing["amount"], ing["unit"])))
-        steps = QTextBrowser()
-        steps.setPlainText(r["steps"] or "Шаги не указаны.")
-        tabs = QTabWidget()
-        tabs.addTab(ingredients, "Ингредиенты")
-        tabs.addTab(steps, "Приготовление")
-
-        layout = QVBoxLayout(self)
-        layout.addLayout(head)
-        layout.addWidget(tabs, 1)
-        layout.addWidget(self._build_timer())
-        bottom = QHBoxLayout()
-        bottom.addWidget(button("В список покупок", self.to_shopping))
-        bottom.addStretch()
-        bottom.addWidget(button("Закрыть", self.accept))
-        layout.addLayout(bottom)
-
-    def _build_timer(self):
-        box = QGroupBox("Таймер приготовления")
-        self.lcd = QLCDNumber()
-        self.lcd.setDigitCount(5)
-        self.lcd.setMinimumHeight(60)
-        self.minutes = QSpinBox()
-        self.minutes.setRange(1, 1440)
-        self.minutes.setSuffix(" мин")
-        self.minutes.setValue(min(max(self.recipe["cook_time"], 1), 1440))
+        self._fill()
+        for button, slot in ((self.btn_start, self.start), (self.btn_pause, self.pause),
+                             (self.btn_reset, self.reset), (self.btn_shopping, self.to_shopping),
+                             (self.btn_close, self.accept)):
+            bind(button, slot)
         self.minutes.valueChanged.connect(self._minutes_changed)
-        self._show_time(self.minutes.value() * 60)
 
-        grid = QGridLayout(box)
-        grid.addWidget(self.lcd, 0, 0, 1, 4)
-        grid.addWidget(self.minutes, 1, 0)
-        grid.addWidget(button("Старт", self.start), 1, 1)
-        grid.addWidget(button("Пауза", self.pause), 1, 2)
-        grid.addWidget(button("Сброс", self.reset), 1, 3)
-        return box
+    def _fill(self):
+        r = self.recipe
+        self.setWindowTitle(r["title"])
+        self.title_label.setText(f"<h2>{html.escape(r['title'])}</h2>")
+        self.info_label.setText(f"Категория: {r['category'] or '—'}   |   Время: {r['cook_time']} мин   |   "
+                                f"Порции: {r['servings']}")
+        show_photo(self.photo_label, self.db.photo_abs(r["photo_path"]), 220, 160)
+
+        stretch_column(self.ingredients, 0)
+        self.ingredients.setRowCount(len(r["ingredients"]))
+        for i, ing in enumerate(r["ingredients"]):
+            self.ingredients.setItem(i, 0, QTableWidgetItem(ing["name"]))
+            self.ingredients.setItem(i, 1, QTableWidgetItem(format_amount(ing["amount"], ing["unit"])))
+        self.steps.setPlainText(r["steps"] or "Шаги не указаны.")
+
+        self.minutes.setValue(min(max(r["cook_time"], 1), 1440))
+        self._show_time(self.minutes.value() * 60)
 
     # ---------- таймер ----------
     def _show_time(self, seconds):
