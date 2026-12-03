@@ -1,38 +1,27 @@
-"""Список покупок."""
+"""Список покупок (вёрстка в shopping_window.ui)."""
 import sqlite3
 
+from PyQt6 import uic
 from PyQt6.QtCore import QTimer
-from PyQt6.QtWidgets import (QCheckBox, QDialog, QFileDialog, QHBoxLayout, QInputDialog, QMessageBox,
-                             QTableWidgetItem, QVBoxLayout)
+from PyQt6.QtWidgets import QCheckBox, QDialog, QFileDialog, QInputDialog, QMessageBox, QTableWidgetItem
 
 from db import RecipeError
 from export import export_shopping_txt
-from ui.common import button, make_table
+from paths import ui_path
+from ui.common import bind, stretch_column
 
 
 class ShoppingWindow(QDialog):
     def __init__(self, db, parent=None):
         super().__init__(parent)
+        uic.loadUi(ui_path("shopping_window.ui"), self)
         self.db = db
-        self.setWindowTitle("Список покупок")
-        self.resize(520, 520)
-
-        self.table = make_table(["Куплено", "Продукт", "Количество"], 1)
-        self.hide_bought = QCheckBox("Скрыть купленное")
+        stretch_column(self.table, 1)
         self.hide_bought.toggled.connect(self.refresh)
-
-        buttons = QHBoxLayout()
-        buttons.addWidget(button("Добавить продукт", self.add_item))
-        buttons.addWidget(button("Удалить купленное", self.delete_bought))
-        buttons.addWidget(button("Очистить всё", self.clear_all))
-        buttons.addWidget(button("Экспорт в txt", self.export_txt))
-        buttons.addStretch()
-        buttons.addWidget(button("Закрыть", self.accept))
-
-        layout = QVBoxLayout(self)
-        layout.addWidget(self.hide_bought)
-        layout.addWidget(self.table)
-        layout.addLayout(buttons)
+        for button, slot in ((self.btn_add, self.add_item), (self.btn_delete_bought, self.delete_bought),
+                             (self.btn_clear, self.clear_all), (self.btn_export, self.export_txt),
+                             (self.btn_close, self.accept)):
+            bind(button, slot)
         self.refresh()
 
     def refresh(self):
